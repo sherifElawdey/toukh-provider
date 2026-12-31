@@ -49,6 +49,7 @@ class MenuItemEntity extends Equatable {
     this.offerType = MenuItemOfferType.none,
     this.discountPercent,
     this.offerPriceEgp,
+    this.deal = MenuItemDeal.none,
     this.catalogProductId,
     this.catalog,
     this.nameAr,
@@ -68,6 +69,10 @@ class MenuItemEntity extends Equatable {
   final MenuItemOfferType offerType;
   final double? discountPercent;
   final double? offerPriceEgp;
+
+  /// Offer window: shown in the store's offers and, while live, priced with
+  /// the discount above ([MenuItemDeal]).
+  final MenuItemDeal deal;
 
   /// Master catalog product ([catalog] says which) this item was picked
   /// from. Customers always see the
@@ -115,6 +120,11 @@ class MenuItemEntity extends Equatable {
     String? category,
     List<MenuItemSize>? sizes,
     bool? isAvailable,
+    MenuItemOfferType? offerType,
+    double? discountPercent,
+    double? offerPriceEgp,
+    bool clearOffer = false,
+    MenuItemDeal? deal,
   }) {
     return MenuItemEntity(
       id: id,
@@ -124,9 +134,14 @@ class MenuItemEntity extends Equatable {
       category: category ?? this.category,
       sizes: sizes ?? this.sizes,
       isAvailable: isAvailable ?? this.isAvailable,
-      offerType: offerType,
-      discountPercent: discountPercent,
-      offerPriceEgp: offerPriceEgp,
+      offerType: clearOffer
+          ? MenuItemOfferType.none
+          : (offerType ?? this.offerType),
+      discountPercent: clearOffer
+          ? null
+          : (discountPercent ?? this.discountPercent),
+      offerPriceEgp: clearOffer ? null : (offerPriceEgp ?? this.offerPriceEgp),
+      deal: deal ?? this.deal,
       catalogProductId: catalogProductId,
       catalog: catalog,
       nameAr: nameAr,
@@ -136,6 +151,13 @@ class MenuItemEntity extends Equatable {
       dishCatalogId: dishCatalogId,
     );
   }
+
+  /// Deal status now (`none` when not a deal).
+  MenuItemDealStatus get dealStatus => deal.statusAt();
+
+  /// The discount applies right now (a deal only while live).
+  bool get discountLiveNow =>
+      hasOffer && (!deal.isDeal || dealStatus == MenuItemDealStatus.live);
 
   bool get hasOffer =>
       offerType != MenuItemOfferType.none &&
@@ -159,8 +181,14 @@ class MenuItemEntity extends Equatable {
     'sizes': sizes.map((e) => e.toMap()).toList(),
     'isAvailable': isAvailable,
     'offerType': offerType.wireValue,
-    if (discountPercent != null) 'discountPercent': discountPercent,
-    if (offerPriceEgp != null) 'offerPriceEgp': offerPriceEgp,
+    // Explicit nulls so a removed discount doesn't linger after a merge.
+    'discountPercent': offerType == MenuItemOfferType.percent
+        ? discountPercent
+        : null,
+    'offerPriceEgp': offerType == MenuItemOfferType.fixed
+        ? offerPriceEgp
+        : null,
+    ...deal.toFirestore(),
     if (catalogProductId != null) 'catalogProductId': catalogProductId,
     if (catalog != null) 'catalog': catalog,
     if (nameAr != null) 'nameAr': nameAr,
@@ -186,6 +214,7 @@ class MenuItemEntity extends Equatable {
       offerType: MenuItemOfferType.tryParse(m['offerType'] as String?),
       discountPercent: (m['discountPercent'] as num?)?.toDouble(),
       offerPriceEgp: (m['offerPriceEgp'] as num?)?.toDouble(),
+      deal: MenuItemDeal.fromMap(m),
       catalogProductId: m['catalogProductId'] as String?,
       catalog: m['catalog'] as String?,
       nameAr: m['nameAr'] as String?,
@@ -208,6 +237,7 @@ class MenuItemEntity extends Equatable {
     offerType,
     discountPercent,
     offerPriceEgp,
+    deal,
     catalogProductId,
     catalog,
     nameAr,

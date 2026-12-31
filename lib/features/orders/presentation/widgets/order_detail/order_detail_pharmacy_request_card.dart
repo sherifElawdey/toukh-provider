@@ -87,7 +87,9 @@ class OrderDetailPharmacyRequestCard extends StatelessWidget {
               ),
             ),
           ],
-          if (master.selectedProviderId != null &&
+          // Order totals belong to the chosen pharmacy only; another
+          // pharmacy must never see the offer the client accepted.
+          if (master.selectedProviderId?.trim() == row.providerId &&
               (master.subtotalEgp > 0 ||
                   master.deliveryFeeEgp > 0 ||
                   master.serviceFeeEgp > 0)) ...[

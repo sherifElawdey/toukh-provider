@@ -18,6 +18,9 @@ import 'package:toukh_ui/toukh_ui.dart';
 /// "Request a courier to deliver your order": where to, who receives it,
 /// what the courier collects. Havit prices the delivery from the store to
 /// the address, and the store pays it to the courier in cash at pickup.
+/// How the store gives the delivery address.
+enum _AddressMode { map, typed }
+
 class RequestCourierScreen extends StatefulWidget {
   const RequestCourierScreen({super.key});
 
@@ -32,8 +35,19 @@ class _RequestCourierScreenState extends State<RequestCourierScreen> {
   final _phone = TextEditingController();
   final _price = TextEditingController();
   final _note = TextEditingController();
+  final _typed = TextEditingController();
 
-  CourierDestination? _destination;
+  _AddressMode _addressMode = _AddressMode.map;
+  CourierDestination? _mapDestination;
+
+  /// Typed mode: Geocoding API matches for [_typed], and the one picked.
+  List<GeocodedPlace> _geoResults = const [];
+  GeocodedPlace? _geoPicked;
+  bool _geocoding = false;
+  bool _geoSearched = false;
+  String? _geoError;
+  int _geoGen = 0;
+
   CourierPaymentMethod _payment = CourierPaymentMethod.cash;
   CourierQuote? _quote;
   bool _quoting = false;
@@ -52,7 +66,79 @@ class _RequestCourierScreenState extends State<RequestCourierScreen> {
     _phone.dispose();
     _price.dispose();
     _note.dispose();
+    _typed.dispose();
     super.dispose();
+  }
+
+  /// Where the courier goes: the map pin, or the picked search result with
+  /// the store's own text kept as the address.
+  CourierDestination? get _destination {
+    if (_addressMode == _AddressMode.map) return _mapDestination;
+    final p = _geoPicked;
+    if (p == null) return null;
+    return CourierDestination(
+      lat: p.lat,
+      lng: p.lng,
+      formattedAddress: p.label,
+      typedAddress: _typed.text.trim(),
+    );
+  }
+
+  void _setAddressMode(_AddressMode mode) {
+    if (mode == _addressMode) return;
+    setState(() {
+      _addressMode = mode;
+      _quote = null;
+      _quoteError = null;
+    });
+    if (_destination != null) unawaited(_refreshQuote());
+  }
+
+  Future<void> _searchTyped() async {
+    final query = _typed.text.trim();
+    FocusScope.of(context).unfocus();
+    if (query.length < 3) {
+      setState(() => _geoError = AppStrings.StoreCourier.typedAddressRequired.tr);
+      return;
+    }
+    final gen = ++_geoGen;
+    final near = _mapStart();
+    setState(() {
+      _geocoding = true;
+      _geoError = null;
+    });
+    try {
+      final results = await _repo.geocode(
+        query,
+        nearLat: near.latitude,
+        nearLng: near.longitude,
+      );
+      if (!mounted || gen != _geoGen) return;
+      setState(() {
+        _geoResults = results;
+        _geoSearched = true;
+        _geoPicked = results.length == 1 ? results.first : null;
+        _quote = null;
+      });
+      if (_geoPicked != null) unawaited(_refreshQuote());
+    } catch (e) {
+      if (!mounted || gen != _geoGen) return;
+      setState(() {
+        _geoResults = const [];
+        _geoSearched = true;
+        _geoError = appFirebaseError(e);
+      });
+    } finally {
+      if (mounted && gen == _geoGen) setState(() => _geocoding = false);
+    }
+  }
+
+  void _pickGeocoded(GeocodedPlace place) {
+    setState(() {
+      _geoPicked = place;
+      _quote = null;
+    });
+    unawaited(_refreshQuote());
   }
 
   double get _orderPrice =>
@@ -60,10 +146,10 @@ class _RequestCourierScreenState extends State<RequestCourierScreen> {
 
   /// What the courier collects from the recipient.
   double get _collect =>
-      _payment == CourierPaymentMethod.cash ? _orderPrice : 0;
+      _payment == CourierPaymentMethod.prepaid ? 0 : _orderPrice;
 
   LatLng _mapStart() {
-    final d = _destination;
+    final d = _mapDestination ?? _destination;
     if (d != null) return LatLng(d.lat, d.lng);
     final auth = context.read<AuthCubit>().state;
     if (auth is Authenticated) {
@@ -80,7 +166,7 @@ class _RequestCourierScreenState extends State<RequestCourierScreen> {
       start: _mapStart(),
     );
     if (picked == null || !mounted) return;
-    setState(() => _destination = picked);
+    setState(() => _mapDestination = picked);
     unawaited(_refreshQuote());
   }
 
@@ -123,9 +209,15 @@ class _RequestCourierScreenState extends State<RequestCourierScreen> {
     if (destination == null) {
       AppSnack.show(
         context,
-        message: AppStrings.StoreCourier.destinationRequired.tr,
+        message: _addressMode == _AddressMode.typed
+            ? AppStrings.StoreCourier.typedPickRequired.tr
+            : AppStrings.StoreCourier.destinationRequired.tr,
         state: AppSnackState.warning,
       );
+      return;
+    }
+    if (_addressMode == _AddressMode.typed && _typed.text.trim().length < 3) {
+      setState(() => _geoError = AppStrings.StoreCourier.typedAddressRequired.tr);
       return;
     }
     if (!(_formKey.currentState?.validate() ?? false)) return;
@@ -187,10 +279,43 @@ class _RequestCourierScreenState extends State<RequestCourierScreen> {
             const SizedBox(height: AppSizes.spaceLg),
             _SectionTitle(AppStrings.StoreCourier.destinationTitle),
             const SizedBox(height: AppSizes.spaceSm),
-            _DestinationTile(
-              destination: _destination,
-              onTap: _pickDestination,
+            SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<_AddressMode>(
+                showSelectedIcon: false,
+                segments: [
+                  ButtonSegment(
+                    value: _AddressMode.map,
+                    icon: const Icon(PhosphorIconsRegular.mapTrifold),
+                    label: CustomText(AppStrings.StoreCourier.modeMap),
+                  ),
+                  ButtonSegment(
+                    value: _AddressMode.typed,
+                    icon: const Icon(PhosphorIconsRegular.textAa),
+                    label: CustomText(AppStrings.StoreCourier.modeTyped),
+                  ),
+                ],
+                selected: {_addressMode},
+                onSelectionChanged: (s) => _setAddressMode(s.first),
+              ),
             ),
+            const SizedBox(height: AppSizes.spaceMd),
+            if (_addressMode == _AddressMode.map)
+              _DestinationTile(
+                destination: _mapDestination,
+                onTap: _pickDestination,
+              )
+            else
+              _TypedAddressSection(
+                controller: _typed,
+                searching: _geocoding,
+                searched: _geoSearched,
+                error: _geoError,
+                results: _geoResults,
+                picked: _geoPicked,
+                onSearch: _searchTyped,
+                onPick: _pickGeocoded,
+              ),
             const SizedBox(height: AppSizes.spaceMd),
             AppTextField(
               controller: _details,
@@ -229,9 +354,13 @@ class _RequestCourierScreenState extends State<RequestCourierScreen> {
             AppTextField(
               controller: _price,
               labelText: AppStrings.StoreCourier.orderPrice,
-              hintText: _payment == CourierPaymentMethod.cash
-                  ? AppStrings.StoreCourier.orderPriceHint
-                  : AppStrings.StoreCourier.orderPricePrepaidHint,
+              hintText: switch (_payment) {
+                CourierPaymentMethod.cash => AppStrings.StoreCourier.orderPriceHint,
+                CourierPaymentMethod.prepaid =>
+                  AppStrings.StoreCourier.orderPricePrepaidHint,
+                CourierPaymentMethod.courierPaid =>
+                  AppStrings.StoreCourier.orderPriceCourierPaidHint,
+              },
               suffixText: AppStrings.Common.egp,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               inputFormatters: [
@@ -240,6 +369,10 @@ class _RequestCourierScreenState extends State<RequestCourierScreen> {
               onChanged: _onPriceChanged,
               validator: (v) {
                 final t = (v ?? '').trim();
+                if (_payment == CourierPaymentMethod.courierPaid &&
+                    !(_orderPrice > 0)) {
+                  return AppStrings.StoreCourier.orderPriceCourierPaidRequired.tr;
+                }
                 if (t.isEmpty) return null; // nothing to collect
                 final n = double.tryParse(t);
                 return n == null || n < 0
@@ -273,6 +406,15 @@ class _RequestCourierScreenState extends State<RequestCourierScreen> {
               onTap: () =>
                   setState(() => _payment = CourierPaymentMethod.prepaid),
             ),
+            const SizedBox(height: AppSizes.spaceSm),
+            _PaymentOption(
+              icon: PhosphorIconsDuotone.handCoins,
+              title: AppStrings.StoreCourier.paymentCourierPaid,
+              subtitle: AppStrings.StoreCourier.paymentCourierPaidHint,
+              selected: _payment == CourierPaymentMethod.courierPaid,
+              onTap: () =>
+                  setState(() => _payment = CourierPaymentMethod.courierPaid),
+            ),
             const SizedBox(height: AppSizes.spaceMd),
             AppTextField(
               controller: _note,
@@ -288,6 +430,9 @@ class _RequestCourierScreenState extends State<RequestCourierScreen> {
               quote: quote,
               error: _quoteError,
               orderPriceEgp: _collect,
+              courierPaysStoreEgp: _payment == CourierPaymentMethod.courierPaid
+                  ? _orderPrice
+                  : null,
               onRetry: _refreshQuote,
             ),
             const SizedBox(height: AppSizes.spaceLg),
@@ -307,7 +452,9 @@ class _RequestCourierScreenState extends State<RequestCourierScreen> {
             ),
             const SizedBox(height: AppSizes.spaceSm),
             CustomText(
-              AppStrings.StoreCourier.noCodeNote,
+              _payment == CourierPaymentMethod.courierPaid
+                  ? AppStrings.StoreCourier.noCodeCourierPaidNote
+                  : AppStrings.StoreCourier.noCodeNote,
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: AppSizes.fontCaption,
@@ -483,6 +630,7 @@ class _FeeCard extends StatelessWidget {
     required this.error,
     required this.orderPriceEgp,
     required this.onRetry,
+    this.courierPaysStoreEgp,
   });
 
   final bool hasDestination;
@@ -491,6 +639,9 @@ class _FeeCard extends StatelessWidget {
   final String? error;
   final double orderPriceEgp;
   final VoidCallback onRetry;
+
+  /// The courier pays the store this at pickup (courier-paid orders).
+  final double? courierPaysStoreEgp;
 
   @override
   Widget build(BuildContext context) {
@@ -562,6 +713,12 @@ class _FeeCard extends StatelessWidget {
                 'km': km.toStringAsFixed(1),
               }),
             ),
+          if (courierPaysStoreEgp != null)
+            row(
+              AppStrings.StoreCourier.courierPaysYouLabel.tr,
+              _money(courierPaysStoreEgp!),
+              color: AppColors.success,
+            ),
           row(AppStrings.StoreCourier.collectLabel.tr, _money(orderPriceEgp)),
           const SizedBox(height: AppSizes.spaceSm),
           Row(
@@ -621,6 +778,155 @@ class _FeeCard extends StatelessWidget {
           const SizedBox(height: AppSizes.spaceSm),
           body,
         ],
+      ),
+    );
+  }
+}
+
+/// Typed address: the store's own words, a search button, and the Geocoding
+/// API matches to place it. The text stays the address on the order.
+class _TypedAddressSection extends StatelessWidget {
+  const _TypedAddressSection({
+    required this.controller,
+    required this.searching,
+    required this.searched,
+    required this.error,
+    required this.results,
+    required this.picked,
+    required this.onSearch,
+    required this.onPick,
+  });
+
+  final TextEditingController controller;
+  final bool searching;
+  final bool searched;
+  final String? error;
+  final List<GeocodedPlace> results;
+  final GeocodedPlace? picked;
+  final VoidCallback onSearch;
+  final ValueChanged<GeocodedPlace> onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final err = error;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppTextField(
+          controller: controller,
+          labelText: AppStrings.StoreCourier.typedAddress,
+          hintText: AppStrings.StoreCourier.typedAddressHint,
+          maxLines: 2,
+          maxLength: 300,
+          textInputAction: TextInputAction.search,
+          onFieldSubmitted: (_) => onSearch(),
+        ),
+        const SizedBox(height: AppSizes.spaceSm),
+        AppOutlinedButton(
+          text: AppStrings.StoreCourier.typedSearch.tr,
+          icon: PhosphorIconsRegular.magnifyingGlass,
+          status: searching ? AppButtonStatus.loading : AppButtonStatus.enabled,
+          onTap: onSearch,
+        ),
+        if (err != null) ...[
+          const SizedBox(height: AppSizes.spaceSm),
+          CustomText(err, style: TextStyle(color: scheme.error)),
+        ] else if (searched && results.isEmpty && !searching) ...[
+          const SizedBox(height: AppSizes.spaceSm),
+          CustomText(
+            AppStrings.StoreCourier.typedNoResults,
+            style: TextStyle(color: AppColors.muted(context), height: 1.45),
+          ),
+        ],
+        if (results.isNotEmpty) ...[
+          const SizedBox(height: AppSizes.spaceMd),
+          CustomText(
+            AppStrings.StoreCourier.typedPickTitle,
+            style: TextStyle(
+              fontSize: AppSizes.fontCaption,
+              fontWeight: FontWeight.w700,
+              color: AppColors.muted(context),
+            ),
+          ),
+          const SizedBox(height: AppSizes.spaceSm),
+          for (final place in results) ...[
+            _GeocodedOption(
+              place: place,
+              selected: identical(place, picked),
+              onTap: () => onPick(place),
+            ),
+            const SizedBox(height: AppSizes.spaceSm),
+          ],
+        ],
+      ],
+    );
+  }
+}
+
+class _GeocodedOption extends StatelessWidget {
+  const _GeocodedOption({
+    required this.place,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final GeocodedPlace place;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final accent = AppColors.secondColor;
+    final radius = BorderRadius.circular(AppSizes.radiusMd);
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: Material(
+        color: selected ? AppColors.tint(context, accent) : Colors.transparent,
+        borderRadius: radius,
+        child: InkWell(
+          borderRadius: radius,
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.all(AppSizes.spaceMd),
+            decoration: BoxDecoration(
+              borderRadius: radius,
+              border: Border.all(
+                color: selected ? accent : scheme.outlineVariant,
+                width: selected ? 1.5 : 1,
+              ),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  PhosphorIconsDuotone.mapPinLine,
+                  color: selected ? accent : AppColors.muted(context),
+                ),
+                const SizedBox(width: AppSizes.spaceMd),
+                Expanded(
+                  child: CustomText(
+                    place.label,
+                    maxLines: 3,
+                    style: TextStyle(
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                      height: 1.4,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppSizes.spaceSm),
+                Icon(
+                  selected
+                      ? PhosphorIconsFill.checkCircle
+                      : PhosphorIconsRegular.circle,
+                  size: 20,
+                  color: selected ? accent : scheme.outline,
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

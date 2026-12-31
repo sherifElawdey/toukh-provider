@@ -355,19 +355,22 @@ class _GalleryItemSheetState extends State<_GalleryItemSheet> {
               ),
             ),
             const SizedBox(height: AppSizes.spaceMd),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              value: _isOffer,
-              onChanged: _busy ? null : (v) => setState(() => _isOffer = v),
-              title: CustomText(
-                AppStrings.Settings.pharmacyGalleryMarkOffer,
-                style: t.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+            // Offers now live in "Pharmacy offers" (with a name and price);
+            // older photos marked as offers can still be unmarked here.
+            if (widget.item.isOffer)
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                value: _isOffer,
+                onChanged: _busy ? null : (v) => setState(() => _isOffer = v),
+                title: CustomText(
+                  AppStrings.Settings.pharmacyGalleryMarkOffer,
+                  style: t.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                ),
+                subtitle: CustomText(
+                  AppStrings.Settings.pharmacyGalleryMarkOfferHint,
+                  style: t.bodySmall,
+                ),
               ),
-              subtitle: CustomText(
-                AppStrings.Settings.pharmacyGalleryMarkOfferHint,
-                style: t.bodySmall,
-              ),
-            ),
             const SizedBox(height: AppSizes.spaceSm),
             TextField(
               controller: _caption,

@@ -62,7 +62,11 @@ abstract final class AppRoutes {
   static const brandInfo = '/settings/brand';
   static const settingsGallery = '/settings/gallery';
   static const settingsPharmacyGallery = '/settings/pharmacy-gallery';
+  static const settingsPharmacyOffers = '/settings/pharmacy-offers';
   static const aboutApp = '/settings/about';
+
+  /// Technical Support chat with the Havit team.
+  static const supportChat = '/settings/support';
 
   static const wallet = '/wallet';
   static const revenues = '/revenues';
@@ -86,6 +90,7 @@ abstract final class AppRoutes {
       matchedLocation == menu ||
       matchedLocation == settings ||
       matchedLocation == aboutApp ||
+      matchedLocation == supportChat ||
       matchedLocation == notifications ||
       matchedLocation.startsWith('/legal/') ||
       matchedLocation.startsWith('/company/');

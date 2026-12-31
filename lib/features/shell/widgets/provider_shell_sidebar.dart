@@ -107,10 +107,12 @@ class _SidebarDestination extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Icon(
-              selected ? item.selectedIcon : item.icon,
-              color: foreground,
-              size: 22,
+            item.badged(
+              Icon(
+                selected ? item.selectedIcon : item.icon,
+                color: foreground,
+                size: 22,
+              ),
             ),
             const SizedBox(width: 12),
             Expanded(

@@ -37,6 +37,7 @@ class ProviderProfile extends Equatable {
     this.city,
     this.serviceAreaId,
     this.workingHours = const {},
+    this.emergencyClosure,
     this.deliveryConfig,
     this.supportPhone,
 
@@ -94,6 +95,10 @@ class ProviderProfile extends Equatable {
   final String? serviceAreaId;
 
   final Map<Weekday, DaySchedule> workingHours;
+
+  /// Set while the store closed itself during working hours. Written only by
+  /// [ProviderProfileRepository.setEmergencyClosed], never by [toFirestore].
+  final ToukhEmergencyClosure? emergencyClosure;
   final DeliveryConfig? deliveryConfig;
 
   /// Support / delivery number shown with every order (customers, couriers,
@@ -206,6 +211,7 @@ class ProviderProfile extends Equatable {
       city: city ?? this.city,
       serviceAreaId: serviceAreaId ?? this.serviceAreaId,
       workingHours: workingHours ?? this.workingHours,
+      emergencyClosure: emergencyClosure,
       deliveryConfig: deliveryConfig ?? this.deliveryConfig,
       supportPhone:
           clearSupportPhone ? null : (supportPhone ?? this.supportPhone),
@@ -362,6 +368,9 @@ class ProviderProfile extends Equatable {
           ? (data['serviceAreaId'] as String).trim()
           : null,
       workingHours: wh,
+      emergencyClosure: ToukhEmergencyClosure.fromRaw(
+        data[toukhEmergencyClosureField],
+      ),
       deliveryConfig: DeliveryConfig.fromFirestore(
         data['deliveryConfig'] as Map<String, dynamic>?,
       ),
@@ -506,6 +515,7 @@ class ProviderProfile extends Equatable {
     city,
     serviceAreaId,
     workingHours,
+    emergencyClosure,
     deliveryConfig,
     supportPhone,
     avgPrepMinutes,

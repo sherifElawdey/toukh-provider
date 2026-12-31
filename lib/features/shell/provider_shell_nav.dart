@@ -40,6 +40,7 @@ abstract final class ProviderShellNav {
           label: AppStrings.Company.navProfile,
           icon: ToukhIcons.person,
           selectedIcon: PhosphorIconsFill.userCircle,
+          supportBadge: true,
         ),
       ];
     }
@@ -64,6 +65,7 @@ abstract final class ProviderShellNav {
           label: AppStrings.Shell.settings,
           icon: ToukhIcons.settings,
           selectedIcon: ToukhIcons.settingsSelected,
+          supportBadge: true,
         ),
       ];
     }
@@ -90,6 +92,7 @@ abstract final class ProviderShellNav {
         label: AppStrings.Shell.settings,
         icon: ToukhIcons.settings,
         selectedIcon: ToukhIcons.settingsSelected,
+        supportBadge: true,
       ),
     ];
   }

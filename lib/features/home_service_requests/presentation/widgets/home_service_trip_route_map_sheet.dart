@@ -1,5 +1,3 @@
-import 'package:flutter/foundation.dart';
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
@@ -13,6 +11,7 @@ bool tripCoordsUsable(double? lat, double? lng) {
   return true;
 }
 
+/// Opens the trip on a full-screen map with a close button.
 Future<void> showTripRouteMapSheet({
   required BuildContext context,
   required double startLat,
@@ -21,103 +20,41 @@ Future<void> showTripRouteMapSheet({
   required double destinationLng,
   String? startLabel,
   String? destinationLabel,
+  String? destinationVillage,
 }) {
-  return showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    showDragHandle: true,
-    useSafeArea: true,
-    builder: (ctx) => _TripRouteMapSheet(
-      start: LatLng(startLat, startLng),
-      destination: LatLng(destinationLat, destinationLng),
-      startLabel: startLabel,
-      destinationLabel: destinationLabel,
-    ),
-  );
-}
-
-class _TripRouteMapSheet extends StatelessWidget {
-  const _TripRouteMapSheet({
-    required this.start,
-    required this.destination,
-    this.startLabel,
-    this.destinationLabel,
-  });
-
-  final LatLng start;
-  final LatLng destination;
-  final String? startLabel;
-  final String? destinationLabel;
-
-  @override
-  Widget build(BuildContext context) {
-    final height = MediaQuery.sizeOf(context).height * 0.72;
-    final startTitle = (startLabel ?? '').trim().isNotEmpty
-        ? startLabel!.trim()
-        : AppStrings.HomeServiceRequests.fieldStartLocation.tr;
-    final destTitle = (destinationLabel ?? '').trim().isNotEmpty
-        ? destinationLabel!.trim()
-        : AppStrings.HomeServiceRequests.fieldDestination.tr;
-
-    return SizedBox(
-      height: height,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSizes.spaceXl,
-              0,
-              AppSizes.spaceXl,
-              AppSizes.spaceMd,
-            ),
-            child: CustomText(
-              AppStrings.HomeServiceRequests.viewRouteOnMap.tr,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-            ),
+  final startTitle = (startLabel ?? '').trim().isNotEmpty
+      ? startLabel!.trim()
+      : AppStrings.HomeServiceRequests.fieldStartLocation.tr;
+  final destTitle = (destinationLabel ?? '').trim().isNotEmpty
+      ? destinationLabel!.trim()
+      : AppStrings.HomeServiceRequests.fieldDestination.tr;
+  final village = destinationVillage?.trim() ?? '';
+  return showToukhFullScreenRouteMap(
+    context,
+    title: AppStrings.HomeServiceRequests.viewRouteOnMap.tr,
+    subtitle: destTitle,
+    debugScreenName: 'provider_trip_route',
+    footer: village.isEmpty
+        ? null
+        : Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: ToukhVillageBadge(village: village),
           ),
-          Expanded(
-            child: ClipRRect(
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(AppSizes.radiusMd),
-              ),
-              child: ToukhRouteMap(
-                debugScreenName: 'provider_trip_route',
-                gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{
-                  Factory<OneSequenceGestureRecognizer>(
-                    () => EagerGestureRecognizer(),
-                  ),
-                },
-                locateMe: () async {
-                  try {
-                    final pos = await ToukhCurrentLocation.get();
-                    return LatLng(pos.latitude, pos.longitude);
-                  } catch (_) {
-                    return null;
-                  }
-                },
-                stops: [
-                  ToukhRouteStop(
-                    id: 'start',
-                    position: start,
-                    role: ToukhMapPinRole.provider,
-                    title: startTitle,
-                    service: ToukhServiceCategory.homeServices,
-                  ),
-                  ToukhRouteStop(
-                    id: 'destination',
-                    position: destination,
-                    role: ToukhMapPinRole.destination,
-                    title: destTitle,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
+    stops: [
+      ToukhRouteStop(
+        id: 'start',
+        position: LatLng(startLat, startLng),
+        role: ToukhMapPinRole.provider,
+        title: startTitle,
+        service: ToukhServiceCategory.homeServices,
       ),
-    );
-  }
+      ToukhRouteStop(
+        id: 'destination',
+        position: LatLng(destinationLat, destinationLng),
+        role: ToukhMapPinRole.destination,
+        title: destTitle,
+        address: village,
+      ),
+    ],
+  );
 }

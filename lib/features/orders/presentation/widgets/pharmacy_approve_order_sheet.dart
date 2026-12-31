@@ -50,6 +50,9 @@ class _PharmacyApproveOrderSheetState
   bool _submitting = false;
   bool _closed = false;
 
+  /// The pharmacist typed their own total: stop filling it from offers.
+  bool _subtotalEdited = false;
+
   @override
   void initState() {
     super.initState();
@@ -68,7 +71,25 @@ class _PharmacyApproveOrderSheetState
     _deliveryFee = _offersDelivery && !_appPricedDelivery
         ? (dc?.isFree == true ? 0 : (dc?.priceEgp ?? 0))
         : 0;
-    _subtotal.text = '0';
+    _subtotal.text = _priceText(_offersTotal);
+  }
+
+  static String _priceText(double v) =>
+      v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(2);
+
+  String _lineId(ProviderOrderSliceLineItem item) =>
+      item.requestItemId ?? item.itemId ?? item.name;
+
+  /// Offer price × pieces of the approved offer lines.
+  double get _offersTotal => _items
+      .where((i) => i.isPharmacyOffer && _approvedIds.contains(_lineId(i)))
+      .fold(0.0, (sum, i) => sum + i.offerTotalEgp);
+
+  bool get _hasOffers => _items.any((i) => i.isPharmacyOffer);
+
+  void _refillSubtotal() {
+    if (_subtotalEdited || !_hasOffers) return;
+    _subtotal.text = _priceText(_offersTotal);
   }
 
   @override
@@ -190,10 +211,23 @@ class _PharmacyApproveOrderSheetState
                         } else {
                           _approvedIds.remove(id);
                         }
+                        _refillSubtotal();
                       });
                     },
                     title: CustomText(item.name),
-                    subtitle: CustomText(item.displayQuantity),
+                    subtitle: item.isPharmacyOffer
+                        ? CustomText(
+                            '${ToukhDealStrings.pharmacyOfferLine.trParams({
+                              'price': ToukhDealStrings.priceEgp.trParams({
+                                'price': _priceText(item.offerPriceEgp!),
+                              }),
+                            })} × ${item.quantity}',
+                            style: TextStyle(
+                              color: AppColors.secondColor,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          )
+                        : CustomText(item.displayQuantity),
                     secondary: item.imageUrl != null
                         ? TappableNetworkImage(
                             imageUrl: item.imageUrl!,
@@ -224,8 +258,20 @@ class _PharmacyApproveOrderSheetState
                 ),
               ),
               const SizedBox(height: AppSizes.spaceMd),
+              if (_hasOffers) ...[
+                CustomText(
+                  ToukhDealStrings.pharmacyOfferQuoteHint.tr,
+                  style: t.bodySmall?.copyWith(
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.onSurface.withValues(alpha: 0.7),
+                  ),
+                ),
+                const SizedBox(height: AppSizes.spaceXs),
+              ],
               TextField(
                 controller: _subtotal,
+                onChanged: (_) => _subtotalEdited = true,
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),

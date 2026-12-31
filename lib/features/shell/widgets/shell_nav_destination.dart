@@ -44,7 +44,7 @@ class ShellNavDestination extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.center,
                     mainAxisSize: MainAxisSize.max,
                     children: [
-                      Icon(item.selectedIcon, color: onPill, size: 20),
+                      item.badged(Icon(item.selectedIcon, color: onPill, size: 20)),
                       const SizedBox(width: 6),
                       Flexible(
                         child: CustomText(
@@ -61,7 +61,7 @@ class ShellNavDestination extends StatelessWidget {
                       ),
                     ],
                   )
-                : Icon(item.icon, color: unselectedIconColor, size: 24),
+                : item.badged(Icon(item.icon, color: unselectedIconColor, size: 24)),
           ),
         ),
       ),

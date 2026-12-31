@@ -2,12 +2,17 @@ import 'dart:async';
 
 import 'package:bloc/bloc.dart';
 import 'package:toukh_provider/core/firebase/app_firebase_errors.dart';
+import 'package:get/get.dart';
 import 'package:toukh_provider/core/notifications/provider_order_alert_controller.dart';
+import 'package:toukh_provider/core/notifications/push_bootstrap.dart';
+import 'package:toukh_provider/core/router/app_routes.dart';
 import 'package:toukh_provider/di/service_locator.dart';
 import 'package:toukh_provider/domain/repositories/provider_orders_repository.dart';
 import 'package:toukh_provider/domain/services/order_qr_service.dart';
 import 'package:toukh_provider/features/auth/cubit/auth_cubit.dart';
 import 'package:toukh_provider/features/orders/cubit/provider_orders_state.dart';
+import 'package:toukh_provider/features/shop_requests/presentation/shop_requests_screen.dart';
+import 'package:toukh_provider/l10n/app_strings.dart';
 import 'package:toukh_ui/toukh_ui.dart';
 
 export 'provider_orders_state.dart' show ProviderOrdersState;
@@ -28,6 +33,11 @@ class ProviderOrdersCubit extends Cubit<ProviderOrdersState> {
   final Set<String> _alertedIncomingOrderIds = {};
   bool _ordersStreamPrimed = false;
 
+  /// Open special requests: a new one alerts in-app like a new order.
+  StreamSubscription<List<ShopRequest>>? _shopRequestsSub;
+  final Set<String> _alertedShopRequestIds = {};
+  bool _shopRequestsPrimed = false;
+
   void start() {
     _authCubit.stream.listen(_onAuth);
     _onAuth(_authCubit.state);
@@ -40,6 +50,7 @@ class ProviderOrdersCubit extends Cubit<ProviderOrdersState> {
       _ordersStreamPrimed = false;
       _ordersSub?.cancel();
       _ordersSub = null;
+      _cancelShopRequests();
       emit(const ProviderOrdersState(loading: false, orders: []));
       return;
     }
@@ -47,6 +58,11 @@ class ProviderOrdersCubit extends Cubit<ProviderOrdersState> {
     final uid = auth.user.uid;
     if (_boundUid == uid) return;
     _subscribe(uid);
+  }
+
+  bool get _takesSpecialRequests {
+    final auth = _authCubit.state;
+    return auth is Authenticated && auth.profile.takesSpecialRequests;
   }
 
   /// Re-subscribe to orders and clear any error banner.
@@ -75,6 +91,62 @@ class ProviderOrdersCubit extends Cubit<ProviderOrdersState> {
         ));
       },
     );
+    _subscribeShopRequests(uid);
+  }
+
+  void _cancelShopRequests() {
+    _shopRequestsSub?.cancel();
+    _shopRequestsSub = null;
+    _alertedShopRequestIds.clear();
+    _shopRequestsPrimed = false;
+  }
+
+  void _subscribeShopRequests(String uid) {
+    _cancelShopRequests();
+    if (!_takesSpecialRequests) return;
+    _shopRequestsSub = watchProviderShopRequests(uid).listen(
+      _maybeShowIncomingShopRequestAlerts,
+      // The push still alerts; this is only the in-app fallback.
+      onError: (Object _) {},
+    );
+  }
+
+  /// Same in-app alert as a new order when a special request arrives (the
+  /// push may be late, or the app may have no push permission).
+  void _maybeShowIncomingShopRequestAlerts(List<ShopRequest> requests) {
+    final pending = requests.where((r) => r.status == ShopRequestStatus.pending);
+    final pendingIds = {for (final r in pending) r.id};
+    for (final id in _alertedShopRequestIds) {
+      if (!pendingIds.contains(id)) {
+        ProviderOrderAlertController.instance.dismissFor(id);
+      }
+    }
+    if (!_shopRequestsPrimed) {
+      _shopRequestsPrimed = true;
+      _alertedShopRequestIds.addAll(pending.map((r) => r.id));
+      return;
+    }
+    for (final r in pending) {
+      if (!_alertedShopRequestIds.add(r.id)) continue;
+      final name = r.customerName?.trim() ?? '';
+      ProviderOrderAlertController.instance.show(
+        ToukhNotification(
+          id: 'shop_request_${r.id}',
+          title: name.isEmpty
+              ? AppStrings.ShopRequests.kindLabel.tr
+              : AppStrings.ShopRequests.alertTitle.trParams({'name': name}),
+          description: r.items.length > 1
+              ? r.items.take(3).map((i) => '• ${i.text}').join('\n')
+              : (r.text.isEmpty ? AppStrings.ShopRequests.photoOnly.tr : r.text),
+          imageUrl: r.imageUrl,
+          rootRoute: AppRoutes.orders,
+          type: shopRequestNewType,
+          // Same key the push carries, so one request alerts once.
+          orderId: r.id,
+          payload: {'requestId': r.id, 'kind': 'shop_request'},
+        ),
+      );
+    }
   }
 
   void setSort(ProviderOrdersSort sort) {
@@ -257,11 +329,13 @@ class ProviderOrdersCubit extends Cubit<ProviderOrdersState> {
       return;
     }
 
+    final waiting = <String>{};
     for (final master in orders) {
       if (!master.hasProviderSlice(providerId)) continue;
       if (master.globalStatus.isTerminal) continue;
       final slice = master.sliceFor(providerId);
       if (slice == null || !slice.isIncoming) continue;
+      waiting.add(master.id);
       if (_alertedIncomingOrderIds.contains(master.id)) continue;
       _alertedIncomingOrderIds.add(master.id);
 
@@ -272,6 +346,12 @@ class ProviderOrdersCubit extends Cubit<ProviderOrdersState> {
         orderId: master.id,
       );
       ProviderOrderAlertController.instance.show(notification);
+    }
+    // Accepted or cancelled meanwhile, maybe on another device: stop alerting.
+    for (final id in _alertedIncomingOrderIds) {
+      if (!waiting.contains(id)) {
+        ProviderOrderAlertController.instance.dismissFor(id);
+      }
     }
   }
 
@@ -306,6 +386,7 @@ class ProviderOrdersCubit extends Cubit<ProviderOrdersState> {
   @override
   Future<void> close() {
     _ordersSub?.cancel();
+    _shopRequestsSub?.cancel();
     return super.close();
   }
 }

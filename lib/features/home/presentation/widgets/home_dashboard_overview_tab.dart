@@ -12,6 +12,7 @@ import 'package:toukh_provider/features/home/cubit/home_dashboard_cubit.dart';
 import 'package:toukh_provider/features/home/cubit/home_dashboard_state.dart';
 import 'package:toukh_provider/features/home/presentation/widgets/home_dashboard_sections.dart';
 import 'package:toukh_provider/features/home/presentation/widgets/home_permissions_banner.dart';
+import 'package:toukh_provider/features/home/presentation/widgets/store_open_switch_card.dart';
 import 'package:toukh_provider/di/service_locator.dart';
 import 'package:toukh_provider/domain/repositories/app_settings_repository.dart';
 import 'package:toukh_provider/domain/repositories/provider_wallet_repository.dart';
@@ -72,6 +73,7 @@ class HomeDashboardOverviewTab extends StatelessWidget {
     return [
       _greeting(context),
       const SizedBox(height: AppSizes.spaceLg),
+      const StoreOpenSwitchCard(),
       const ProviderBannerStrip(
         placement: ToukhBannerPlacements.home,
         padding: EdgeInsets.only(bottom: AppSizes.spaceMd),
@@ -102,6 +104,7 @@ class HomeDashboardOverviewTab extends StatelessWidget {
     return [
       _greeting(context),
       const SizedBox(height: AppSizes.spaceLg),
+      const StoreOpenSwitchCard(),
       const ProviderBannerStrip(
         placement: ToukhBannerPlacements.home,
         padding: EdgeInsets.only(bottom: AppSizes.spaceMd),

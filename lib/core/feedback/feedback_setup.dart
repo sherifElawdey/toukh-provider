@@ -22,3 +22,25 @@ void configureFeedback() {
     errorMessage: appFirebaseError,
   );
 }
+
+/// Wires the shared Technical Support chat (toukh_ui ToukhSupportChat).
+void configureSupportChat() {
+  ToukhSupportChat.configure(
+    app: ToukhAccountApp.provider,
+    uploadImage: (file, path) async {
+      final auth = getIt<AuthCubit>().state;
+      if (auth is! Authenticated) throw StateError('Not signed in');
+      // The web upload endpoint only accepts the store's own folder.
+      final objectPath = 'providers/${auth.user.uid}/support/${path.split('/').last}';
+      final media = PickedMedia(bytes: await file.readAsBytes(), name: file.name, filePath: file.path);
+      return (await getIt<MediaUploadService>().uploadImage(source: media, objectPath: objectPath)).url;
+    },
+    currentUser: () {
+      final auth = getIt<AuthCubit>().state;
+      return auth is Authenticated
+          ? (name: auth.profile.name, phone: auth.profile.phone, photoUrl: auth.profile.brandImageUrl)
+          : (name: null, phone: null, photoUrl: null);
+    },
+    errorMessage: appFirebaseError,
+  );
+}

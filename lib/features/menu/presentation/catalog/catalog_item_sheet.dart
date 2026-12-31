@@ -62,6 +62,7 @@ class _CatalogItemSheetState extends State<_CatalogItemSheet> {
   /// Selected sizes in display order, each with its price field.
   final _prices = <GroceryUnitSize, TextEditingController>{};
   late bool _available;
+  late final MenuItemDealController _deal;
   late String _section;
   String? _error;
 
@@ -72,6 +73,12 @@ class _CatalogItemSheetState extends State<_CatalogItemSheet> {
     super.initState();
     final existing = widget.existing;
     _available = existing?.isAvailable ?? true;
+    _deal = MenuItemDealController(
+      deal: existing?.deal ?? MenuItemDeal.none,
+      offerType: existing?.offerType ?? MenuItemOfferType.none,
+      discountPercent: existing?.discountPercent,
+      offerPriceEgp: existing?.offerPriceEgp,
+    );
     _section = existing?.category ?? widget.product.category.label(_lang);
     if (existing != null) {
       for (final s in existing.sizes) {
@@ -92,6 +99,7 @@ class _CatalogItemSheetState extends State<_CatalogItemSheet> {
     for (final c in _prices.values) {
       c.dispose();
     }
+    _deal.dispose();
     super.dispose();
   }
 
@@ -128,6 +136,20 @@ class _CatalogItemSheetState extends State<_CatalogItemSheet> {
     }
     final p = widget.product;
     final existing = widget.existing;
+    final dealResult = _deal.collect(
+      lowestListPrice: sizes.map((s) => s.priceEgp).reduce(
+        (a, b) => a < b ? a : b,
+      ),
+    );
+    if (dealResult.error != null) {
+      AppSnack.show(
+        context,
+        message: dealResult.error!.tr,
+        state: AppSnackState.warning,
+      );
+      return;
+    }
+    final deal = dealResult.value!;
     Navigator.pop(
       context,
       CatalogItemSaved(
@@ -140,9 +162,10 @@ class _CatalogItemSheetState extends State<_CatalogItemSheet> {
           category: _section,
           sizes: sizes,
           isAvailable: _available,
-          offerType: existing?.offerType ?? MenuItemOfferType.none,
-          discountPercent: existing?.discountPercent,
-          offerPriceEgp: existing?.offerPriceEgp,
+          offerType: deal.offerType,
+          discountPercent: deal.discountPercent,
+          offerPriceEgp: deal.offerPriceEgp,
+          deal: deal.deal,
           catalogProductId: p.id,
         ),
       ),
@@ -293,6 +316,9 @@ class _CatalogItemSheetState extends State<_CatalogItemSheet> {
               onChanged: (v) => setState(() => _available = v),
             ),
             const SizedBox(height: AppSizes.spaceLg),
+            const SizedBox(height: AppSizes.spaceSm),
+            MenuItemDealEditor(controller: _deal),
+            const SizedBox(height: AppSizes.spaceMd),
             AppFilledButton(
               text: widget.existing == null
                   ? AppStrings.Catalog.addToMenu

@@ -55,9 +55,7 @@ class _AddOrEditItemSheetState extends State<AddOrEditItemSheet> {
   PickedMedia? _pickedImage;
   bool _removedImage = false;
   bool _isAvailable = true;
-  MenuItemOfferType _offerType = MenuItemOfferType.none;
-  final _discountCtrl = TextEditingController();
-  final _offerPriceCtrl = TextEditingController();
+  late final MenuItemDealController _deal;
 
   /// Library photo of the picked dish, used until the restaurant picks its own.
   String? _templateImageUrl;
@@ -71,13 +69,6 @@ class _AddOrEditItemSheetState extends State<AddOrEditItemSheet> {
       _titleCtrl.text = ex.name;
       _descCtrl.text = ex.description ?? '';
       _isAvailable = ex.isAvailable;
-      _offerType = ex.offerType;
-      if (ex.discountPercent != null) {
-        _discountCtrl.text = _priceText(ex.discountPercent!);
-      }
-      if (ex.offerPriceEgp != null) {
-        _offerPriceCtrl.text = _priceText(ex.offerPriceEgp!);
-      }
       for (final s in ex.sizes) {
         _rows.add(
           _SizeRow(
@@ -100,6 +91,12 @@ class _AddOrEditItemSheetState extends State<AddOrEditItemSheet> {
         ),
       );
     }
+    _deal = MenuItemDealController(
+      deal: ex?.deal ?? MenuItemDeal.none,
+      offerType: ex?.offerType ?? MenuItemOfferType.none,
+      discountPercent: ex?.discountPercent,
+      offerPriceEgp: ex?.offerPriceEgp,
+    );
     final merged = widget.categories;
     _selectedCategory = merged.contains(widget.initialCategory)
         ? widget.initialCategory
@@ -115,8 +112,7 @@ class _AddOrEditItemSheetState extends State<AddOrEditItemSheet> {
   void dispose() {
     _titleCtrl.dispose();
     _descCtrl.dispose();
-    _discountCtrl.dispose();
-    _offerPriceCtrl.dispose();
+    _deal.dispose();
     for (final r in _rows) {
       r.labelController.dispose();
       r.priceController.dispose();
@@ -262,37 +258,21 @@ class _AddOrEditItemSheetState extends State<AddOrEditItemSheet> {
     }
 
     final imageUrl = _effectiveImageUrl();
-    double? discountPercent;
-    double? offerPriceEgp;
-    if (_offerType == MenuItemOfferType.percent) {
-      discountPercent = double.tryParse(
-        _discountCtrl.text.trim().replaceAll(',', '.'),
+    final dealResult = _deal.collect(
+      lowestListPrice: sizes.map((e) => e.priceEgp).reduce(
+        (a, b) => a < b ? a : b,
+      ),
+    );
+    if (dealResult.error != null) {
+      AppSnack.show(
+        context,
+        message: dealResult.error!.tr,
+        state: AppSnackState.warning,
+        icon: PhosphorIconsRegular.tag,
       );
-      if (discountPercent == null ||
-          discountPercent <= 0 ||
-          discountPercent > 100) {
-        AppSnack.show(
-          context,
-          message: AppStrings.Registration.menuOfferPercentLabel.tr,
-          state: AppSnackState.warning,
-          icon: PhosphorIconsRegular.percent,
-        );
-        return;
-      }
-    } else if (_offerType == MenuItemOfferType.fixed) {
-      offerPriceEgp = double.tryParse(
-        _offerPriceCtrl.text.trim().replaceAll(',', '.'),
-      );
-      if (offerPriceEgp == null || offerPriceEgp <= 0) {
-        AppSnack.show(
-          context,
-          message: AppStrings.Registration.menuOfferFixedLabel.tr,
-          state: AppSnackState.warning,
-          icon: PhosphorIconsRegular.currencyCircleDollar,
-        );
-        return;
-      }
+      return;
     }
+    final deal = dealResult.value!;
 
     final entity = MenuItemEntity(
       id: widget.existing?.id ?? _uuid.v4(),
@@ -302,9 +282,10 @@ class _AddOrEditItemSheetState extends State<AddOrEditItemSheet> {
       category: _selectedCategory!,
       sizes: sizes,
       isAvailable: _isAvailable,
-      offerType: _offerType,
-      discountPercent: discountPercent,
-      offerPriceEgp: offerPriceEgp,
+      offerType: deal.offerType,
+      discountPercent: deal.discountPercent,
+      offerPriceEgp: deal.offerPriceEgp,
+      deal: deal.deal,
       dishCatalogId: _dish?.id ?? widget.existing?.dishCatalogId,
     );
 
@@ -572,67 +553,7 @@ class _AddOrEditItemSheetState extends State<AddOrEditItemSheet> {
                             onChanged: (v) => setState(() => _isAvailable = v),
                           ),
                           SizedBox(height: AppSizes.spaceSm),
-                          CustomText(
-                            AppStrings.Registration.menuItemOffer,
-                            style: Theme.of(context).textTheme.titleSmall
-                                ?.copyWith(fontWeight: FontWeight.w800),
-                          ),
-                          SizedBox(height: AppSizes.spaceSm),
-                          SegmentedButton<MenuItemOfferType>(
-                            segments: [
-                              ButtonSegment(
-                                value: MenuItemOfferType.none,
-                                label: Text(
-                                  AppStrings.Registration.menuOfferNone.tr,
-                                ),
-                              ),
-                              ButtonSegment(
-                                value: MenuItemOfferType.percent,
-                                label: Text(
-                                  AppStrings.Registration.menuOfferPercent.tr,
-                                ),
-                              ),
-                              ButtonSegment(
-                                value: MenuItemOfferType.fixed,
-                                label: Text(
-                                  AppStrings.Registration.menuOfferFixed.tr,
-                                ),
-                              ),
-                            ],
-                            selected: {_offerType},
-                            onSelectionChanged: (s) {
-                              setState(() => _offerType = s.first);
-                            },
-                          ),
-                          if (_offerType == MenuItemOfferType.percent) ...[
-                            SizedBox(height: AppSizes.spaceMd),
-                            AppTextField(
-                              controller: _discountCtrl,
-                              labelText:
-                                  AppStrings.Registration.menuOfferPercentLabel,
-                              keyboardType:
-                                  const TextInputType.numberWithOptions(
-                                    decimal: true,
-                                  ),
-                              inputFormatters: EnglishPriceInput.formatters,
-                              leadingIcon: PhosphorIconsRegular.percent,
-                            ),
-                          ],
-                          if (_offerType == MenuItemOfferType.fixed) ...[
-                            SizedBox(height: AppSizes.spaceMd),
-                            AppTextField(
-                              controller: _offerPriceCtrl,
-                              labelText:
-                                  AppStrings.Registration.menuOfferFixedLabel,
-                              keyboardType:
-                                  const TextInputType.numberWithOptions(
-                                    decimal: true,
-                                  ),
-                              inputFormatters: EnglishPriceInput.formatters,
-                              leadingIcon:
-                                  PhosphorIconsRegular.currencyCircleDollar,
-                            ),
-                          ],
+                          MenuItemDealEditor(controller: _deal),
                           SizedBox(height: AppSizes.spaceLg),
                           Row(
                             children: [

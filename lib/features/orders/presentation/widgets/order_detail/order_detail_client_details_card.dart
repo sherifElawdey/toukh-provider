@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:toukh_provider/features/orders/presentation/widgets/order_detail/order_detail_section_title.dart';
 import 'package:toukh_provider/features/orders/presentation/widgets/order_detail/order_detail_surface_card.dart';
 import 'package:toukh_provider/l10n/app_strings.dart';
 import 'package:toukh_ui/toukh_ui.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart' show LatLng;
 import 'package:url_launcher/url_launcher.dart';
 
 /// Shared client contact + address payload for order detail screens.
@@ -11,6 +13,7 @@ class ClientDetailsViewData {
   const ClientDetailsViewData({
     required this.name,
     this.photoUrl,
+    this.phone,
     this.addressTitle,
     this.addressFormatted,
     this.lat = 0,
@@ -18,10 +21,17 @@ class ClientDetailsViewData {
     this.canView = true,
     this.hiddenMessage,
     this.nameOnly = false,
+    this.village,
+    this.storeLat,
+    this.storeLng,
   });
 
   final String name;
   final String? photoUrl;
+
+  /// Set only when the store delivers this accepted order from its own
+  /// account (see [providerDisplayCustomerPhone]).
+  final String? phone;
   final String? addressTitle;
   final String? addressFormatted;
   final double lat;
@@ -29,6 +39,13 @@ class ClientDetailsViewData {
   final bool canView;
   final String? hiddenMessage;
   final bool nameOnly;
+
+  /// Village (القرية) of the customer's address, shown as a badge.
+  final String? village;
+
+  /// The store's own pin, drawn with the customer's on the full-screen map.
+  final double? storeLat;
+  final double? storeLng;
 
   bool get hasCoords => lat != 0 || lng != 0;
 
@@ -42,10 +59,14 @@ class ClientDetailsViewData {
         genericLabel: AppStrings.Orders.detailCustomer.tr,
       ),
       photoUrl: providerDisplayCustomerPhotoUrl(row.master, row.slice),
+      phone: providerDisplayCustomerPhone(row.master, row.slice),
       addressTitle: address.label?.trim(),
       addressFormatted: address.formattedAddress?.trim(),
       lat: address.lat,
       lng: address.lng,
+      village: address.village,
+      storeLat: row.slice.storeLocation?.lat,
+      storeLng: row.slice.storeLocation?.lng,
       canView: row.canViewCustomerContact,
       hiddenMessage: AppStrings.Orders.pharmacyCustomerContactHidden.tr,
     );
@@ -53,8 +74,9 @@ class ClientDetailsViewData {
 }
 
 /// Shared client details card used by all provider order-detail screens.
-/// Shows only the customer's name and address; providers never get the
-/// customer's phone number or a way to call / message them.
+/// Shows the customer's name and address. The phone number (with a call
+/// button) appears only once the store has accepted an order it delivers
+/// itself from this account; otherwise providers never get it.
 class ClientDetailsCard extends StatelessWidget {
   const ClientDetailsCard({super.key, required this.data});
 
@@ -112,6 +134,7 @@ class _ClientDetailsBody extends StatelessWidget {
 
   final ClientDetailsViewData data;
 
+  /// The customer's address (and the store) on a full-screen map.
   Future<void> _openMap(BuildContext context) async {
     if (!data.hasCoords) {
       AppSnack.show(
@@ -122,26 +145,65 @@ class _ClientDetailsBody extends StatelessWidget {
       );
       return;
     }
-
-    final uri = Uri.parse(
-      'https://www.google.com/maps/search/?api=1&query=${data.lat},${data.lng}',
+    final storeLat = data.storeLat;
+    final storeLng = data.storeLng;
+    final hasStore = storeLat != null &&
+        storeLng != null &&
+        (storeLat != 0 || storeLng != 0);
+    final title = data.addressTitle?.trim().isNotEmpty == true
+        ? data.addressTitle!.trim()
+        : AppStrings.Orders.detailDropoff.tr;
+    final village = data.village?.trim() ?? '';
+    await showToukhFullScreenRouteMap(
+      context,
+      title: data.name,
+      subtitle: data.addressFormatted ?? title,
+      debugScreenName: 'provider_order_customer',
+      footer: village.isEmpty
+          ? null
+          : Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: ToukhVillageBadge(village: village),
+            ),
+      stops: [
+        if (hasStore)
+          ToukhRouteStop(
+            id: 'store',
+            position: LatLng(storeLat, storeLng),
+            role: ToukhMapPinRole.provider,
+            title: AppStrings.Orders.detailPickup.tr,
+          ),
+        ToukhRouteStop(
+          id: 'customer',
+          position: LatLng(data.lat, data.lng),
+          role: ToukhMapPinRole.client,
+          title: title,
+          address: village.isNotEmpty ? village : (data.addressFormatted ?? ''),
+        ),
+      ],
     );
-    if (!await canLaunchUrl(uri)) {
-      if (!context.mounted) return;
-      AppSnack.show(
-        context,
-        message: AppStrings.Orders.mapUnavailable.tr,
-        state: AppSnackState.error,
-        icon: ToukhIcons.error,
-      );
+  }
+
+  Future<void> _call(BuildContext context, String phone) async {
+    final uri = Uri(scheme: 'tel', path: phone.replaceAll(RegExp(r'[^0-9+]'), ''));
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri);
       return;
     }
-    await launchUrl(uri, mode: LaunchMode.externalApplication);
+    await Clipboard.setData(ClipboardData(text: phone));
+    if (!context.mounted) return;
+    AppSnack.show(
+      context,
+      message: AppStrings.Orders.customerPhoneCopied.tr,
+      state: AppSnackState.success,
+      icon: ToukhIcons.success,
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final phone = data.phone?.trim();
     final photoUrl = data.photoUrl?.trim();
     final hasPhoto = photoUrl != null && photoUrl.isNotEmpty;
     final addressTitle = data.addressTitle?.trim();
@@ -178,9 +240,41 @@ class _ClientDetailsBody extends StatelessWidget {
                           fontWeight: FontWeight.w800,
                         ),
                   ),
+                  if (phone != null && phone.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    GestureDetector(
+                      onLongPress: () async {
+                        await Clipboard.setData(ClipboardData(text: phone));
+                        if (!context.mounted) return;
+                        AppSnack.show(
+                          context,
+                          message: AppStrings.Orders.customerPhoneCopied.tr,
+                          state: AppSnackState.success,
+                          icon: ToukhIcons.success,
+                        );
+                      },
+                      child: Directionality(
+                        // Keep the number left-to-right in Arabic too.
+                        textDirection: TextDirection.ltr,
+                        child: CustomText(
+                          phone,
+                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                color: scheme.onSurface.withValues(alpha: 0.75),
+                                fontWeight: FontWeight.w600,
+                              ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
+            if (phone != null && phone.isNotEmpty)
+              IconButton.filledTonal(
+                tooltip: AppStrings.Orders.callCustomer.tr,
+                onPressed: () => _call(context, phone),
+                icon: const Icon(PhosphorIconsRegular.phone),
+              ),
           ],
         ),
         const SizedBox(height: AppSizes.spaceMd),
@@ -216,6 +310,10 @@ class _ClientDetailsBody extends StatelessWidget {
                             color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.65),
                           ),
                     ),
+                    if (data.village?.trim().isNotEmpty == true) ...[
+                      const SizedBox(height: 6),
+                      ToukhVillageBadge(village: data.village, compact: true),
+                    ],
                     if (data.hasCoords) ...[
                       const SizedBox(height: 2),
                       CustomText(

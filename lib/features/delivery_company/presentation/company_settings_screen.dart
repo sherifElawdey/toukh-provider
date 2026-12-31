@@ -169,6 +169,20 @@ class CompanySettingsScreen extends StatelessWidget {
             SettingsSectionTitle(labelKey: AppStrings.Settings.aboutApp),
             const SizedBox(height: AppSizes.spaceSm),
             SettingsTile(
+              icon: PhosphorIconsRegular.headset,
+              titleKey: ToukhSupportChatStrings.technicalSupport,
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const ToukhSupportUnreadBadge(),
+                  const SizedBox(width: 6),
+                  chevron(),
+                ],
+              ),
+              onTap: () => context.push(AppRoutes.supportChat),
+            ),
+            const SizedBox(height: AppSizes.spaceSm),
+            SettingsTile(
               icon: ToukhIcons.info,
               titleKey: AppStrings.Settings.aboutApp,
               trailing: chevron(),

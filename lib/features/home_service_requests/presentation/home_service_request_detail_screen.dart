@@ -572,6 +572,10 @@ class _HomeServiceRequestDetailBodyState
                             request.addressFormatted,
                         lat: request.startLat ?? request.addressLat ?? 0,
                         lng: request.startLng ?? request.addressLng ?? 0,
+                        // Village of the saved address, not of a trip start.
+                        village: request.startLat == null
+                            ? request.addressVillage
+                            : null,
                       ),
               ),
               if (!request.isTerminal &&

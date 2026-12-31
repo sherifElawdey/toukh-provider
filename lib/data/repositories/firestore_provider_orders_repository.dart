@@ -354,6 +354,9 @@ class FirestoreProviderOrdersRepository implements ProviderOrdersRepository {
 
       tx.set(requestRef, {
         'providerId': providerId,
+        // Who asked for a courier (admin order activity log).
+        'requestedByRole': 'provider',
+        'requestedById': providerId,
         'orderId': orderId,
         'masterOrderId': orderId,
         'deliveryTaskId': ?deliveryTaskId,

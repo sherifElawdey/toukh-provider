@@ -1,7 +1,10 @@
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:toukh_provider/core/firebase/app_firebase_errors.dart';
 import 'package:toukh_provider/core/notifications/notification_navigation.dart';
 import 'package:toukh_provider/core/notifications/provider_order_alert_controller.dart';
+import 'package:toukh_provider/core/notifications/push_bootstrap.dart';
 import 'package:toukh_provider/di/service_locator.dart';
 import 'package:toukh_provider/features/home_service_requests/cubit/provider_home_service_requests_cubit.dart';
 import 'package:toukh_provider/features/orders/cubit/provider_orders_cubit.dart';
@@ -60,13 +63,19 @@ class _OrderAlertBannerState extends State<_OrderAlertBanner> {
 
   String get _requestId => notification.payload['requestId']?.toString() ?? '';
 
+  /// A customer's special request (a list to price), alerted like an order.
+  bool get _isShopRequest =>
+      notification.type == shopRequestNewType ||
+      notification.payload['kind']?.toString() == 'shop_request';
+
   bool get _isHomeServiceRequest =>
-      notification.type ==
-          ToukhHomeServiceNotificationTypes.homeServiceRequestPlaced ||
-      _requestId.isNotEmpty;
+      !_isShopRequest &&
+      (notification.type ==
+              ToukhHomeServiceNotificationTypes.homeServiceRequestPlaced ||
+          _requestId.isNotEmpty);
 
   String _subtitle() {
-    if (_isHomeServiceRequest) {
+    if (_isHomeServiceRequest || _isShopRequest) {
       return notification.description;
     }
     final payload = notification.payload;
@@ -107,6 +116,7 @@ class _OrderAlertBannerState extends State<_OrderAlertBanner> {
 
   Future<void> _onReject() async {
     if (_busy) return;
+    if (_isShopRequest) return _declineShopRequest();
     final isHomeService = _isHomeServiceRequest;
     if (isHomeService) {
       if (_requestId.isEmpty) return;
@@ -127,15 +137,35 @@ class _OrderAlertBannerState extends State<_OrderAlertBanner> {
     }
   }
 
+  /// Declines the whole special request, as from its card on the Orders tab.
+  Future<void> _declineShopRequest() async {
+    if (_requestId.isEmpty) return;
+    setState(() => _busy = true);
+    try {
+      await getIt<FirebaseFunctions>()
+          .httpsCallable('respondShopRequest')
+          .call<void>({'requestId': _requestId, 'action': 'decline', 'note': ''});
+      ProviderOrderAlertController.instance.dismiss();
+      if (mounted) {
+        AppSnack.show(context, message: AppStrings.ShopRequests.declined.tr, state: AppSnackState.success);
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      AppSnack.show(context, message: appFirebaseError(e), state: AppSnackState.error);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final orderId = _orderId;
     final requestId = _requestId;
     final isHomeService = _isHomeServiceRequest;
+    final isShopRequest = _isShopRequest;
     final imageUrl = notification.imageUrl;
-    final canAct =
-        !_busy && (isHomeService ? requestId.isNotEmpty : orderId.isNotEmpty);
+    final canAct = !_busy &&
+        (isHomeService || isShopRequest ? requestId.isNotEmpty : orderId.isNotEmpty);
 
     return Material(
       elevation: 8,
@@ -158,7 +188,14 @@ class _OrderAlertBannerState extends State<_OrderAlertBanner> {
                   ),
                 )
               else
-                _placeholderIcon(scheme, isHomeService: isHomeService),
+                _placeholderIcon(
+                  scheme,
+                  icon: isShopRequest
+                      ? PhosphorIconsRegular.notePencil
+                      : isHomeService
+                          ? ToukhIcons.home
+                          : ToukhIcons.orders,
+                ),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
@@ -262,7 +299,7 @@ class _OrderAlertBannerState extends State<_OrderAlertBanner> {
     );
   }
 
-  Widget _placeholderIcon(ColorScheme scheme, {required bool isHomeService}) {
+  Widget _placeholderIcon(ColorScheme scheme, {required IconData icon}) {
     return Container(
       width: 48,
       height: 48,
@@ -271,7 +308,7 @@ class _OrderAlertBannerState extends State<_OrderAlertBanner> {
         borderRadius: BorderRadius.circular(10),
       ),
       child: Icon(
-        isHomeService ? ToukhIcons.home : ToukhIcons.orders,
+        icon,
         color: Theme.of(context).colorScheme.primary,
       ),
     );

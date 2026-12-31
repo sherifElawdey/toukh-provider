@@ -125,6 +125,20 @@ class MenuBuilderView extends StatelessWidget {
     }
   }
 
+  /// Saves a deal quick action from an item row.
+  Future<void> _updateItem(BuildContext context, MenuItemEntity item) async {
+    final err = await context.withAppLoading(
+      () => context.read<MenuBuilderCubit>().updateItem(item),
+    );
+    if (!context.mounted) return;
+    AppSnack.show(
+      context,
+      message: err ?? AppStrings.Common.success.tr,
+      state: err == null ? AppSnackState.success : AppSnackState.error,
+      icon: err == null ? ToukhIcons.success : ToukhIcons.error,
+    );
+  }
+
   Future<void> _showBulkAddSheet(BuildContext context, String category) async {
     final results = await showBulkAddItemsSheet(context, category: category);
     if (results == null || results.isEmpty || !context.mounted) return;
@@ -603,6 +617,8 @@ class MenuBuilderView extends StatelessWidget {
                                           ),
                                     onDeleteItem: (e) =>
                                         _confirmDeleteItem(context, e),
+                                    onUpdateItem: (e) =>
+                                        _updateItem(context, e),
                                     onArrangeItems: () =>
                                         openMenuArrangeItems(context, cat),
                                     onRenameCategory: () =>

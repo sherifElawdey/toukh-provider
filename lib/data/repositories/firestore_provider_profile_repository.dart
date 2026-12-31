@@ -53,6 +53,29 @@ class FirestoreProviderProfileRepository implements ProviderProfileRepository {
   }
 
   @override
+  Future<void> setEmergencyClosed(
+    String uid, {
+    required bool closed,
+    DateTime? until,
+  }) async {
+    final ref = _providers.doc(uid);
+    // A transaction needs the server, unlike a plain update.
+    await _firestore.runTransaction((tx) async {
+      await tx.get(ref);
+      tx.update(ref, {
+        toukhEmergencyClosureField: closed
+            ? {
+                'closedAt': FieldValue.serverTimestamp(),
+                'until': until == null ? null : Timestamp.fromDate(until),
+                'reminderPending': true,
+              }
+            : FieldValue.delete(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    }, timeout: const Duration(seconds: 15));
+  }
+
+  @override
   Future<bool> existsByPhone(String phoneDigits) async {
     final q = await _providers
         .where('phone', isEqualTo: phoneDigits)

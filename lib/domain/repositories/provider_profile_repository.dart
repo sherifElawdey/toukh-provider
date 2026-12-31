@@ -7,6 +7,15 @@ abstract class ProviderProfileRepository {
 
   Future<void> upsertProfile(ProviderProfile profile);
 
+  /// Closes the store now, until [until] (null: until it reopens), or
+  /// reopens it. Fails when offline, so the switch never shows a state
+  /// customers don't see.
+  Future<void> setEmergencyClosed(
+    String uid, {
+    required bool closed,
+    DateTime? until,
+  });
+
   /// Returns true if any document in [providers] has this national/E.164 digit string.
   Future<bool> existsByPhone(String phoneDigits);
 

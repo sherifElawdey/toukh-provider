@@ -13,6 +13,7 @@ const ORDER_ALERT_TYPES = new Set([
   'delivery_request',
   'driver_requested',
   'store_assigned',
+  'shop_request_new',
 ]);
 
 function isUrgent(data) {

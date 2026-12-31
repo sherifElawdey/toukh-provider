@@ -201,6 +201,18 @@ class MenuBuilderCubit extends Cubit<MenuBuilderState> {
     }
   }
 
+  /// Saves [item] as it is (quick deal actions from the menu list).
+  Future<String?> updateItem(MenuItemEntity item) async {
+    final uid = _uid;
+    if (uid == null) return AppStrings.Common.notSignedIn.tr;
+    try {
+      await _menuRepository.upsertItem(uid, item);
+      return null;
+    } catch (e) {
+      return e.toString();
+    }
+  }
+
   Future<String?> addBulkEditorResults(List<MenuItemEditorResult> results) async {
     if (results.isEmpty) return null;
     for (final result in results) {

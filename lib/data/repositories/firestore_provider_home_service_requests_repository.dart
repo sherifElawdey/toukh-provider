@@ -51,6 +51,7 @@ class FirestoreProviderHomeServiceRequestsRepository
       addressTitle: data['addressTitle'] as String?,
       addressFormatted: data['addressFormatted'] as String?,
       addressLat: (data['addressLat'] as num?)?.toDouble(),
+      addressVillage: ToukhVillage.of(data, key: 'addressVillage'),
       addressLng: (data['addressLng'] as num?)?.toDouble(),
       startAddressTitle: data['startAddressTitle'] as String?,
       startAddressFormatted: data['startAddressFormatted'] as String?,

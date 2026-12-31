@@ -68,16 +68,26 @@ class OrderDetailItemsCard extends StatelessWidget {
             );
           },
         ),
-        // Own delivery with a Havit delivery discount: the customer pays
-        // less, Havit credits the rest to the store's wallet on delivery.
+        if (_paymentMethodLabel(row.master.paymentMethod) case final method?) ...[
+          const SizedBox(height: AppSizes.spaceSm),
+          _PaymentMethodRow(method: method),
+        ],
+        // Own delivery with a delivery discount: the customer pays less.
+        // Havit credits the rest to the store's wallet on delivery, unless
+        // the admin set the discount on the deliverer.
         if (slice.fulfillmentMode == FulfillmentMode.store &&
             slice.deliveryDiscountEgp > 0) ...[
           const SizedBox(height: AppSizes.spaceSm),
           CustomText(
-            AppStrings.Orders.detailHavitDeliveryDiscount.trParams({
-              'collect': egpLabel(delivery.toStringAsFixed(0)),
-              'bonus': egpLabel(slice.deliveryDiscountEgp.toStringAsFixed(0)),
-            }),
+            slice.deliveryDiscountFundedByCourier
+                ? AppStrings.Orders.detailOwnDeliveryDiscount.trParams({
+                    'collect': egpLabel(delivery.toStringAsFixed(0)),
+                    'off': egpLabel(slice.deliveryDiscountEgp.toStringAsFixed(0)),
+                  })
+                : AppStrings.Orders.detailHavitDeliveryDiscount.trParams({
+                    'collect': egpLabel(delivery.toStringAsFixed(0)),
+                    'bonus': egpLabel(slice.deliveryDiscountEgp.toStringAsFixed(0)),
+                  }),
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
                   color: AppColors.success,
                   fontWeight: FontWeight.w600,
@@ -107,6 +117,57 @@ class OrderDetailItemsCard extends StatelessWidget {
             ),
         ],
       ],
+    );
+  }
+}
+
+/// Payment method as the customer chose it, in the app language.
+String? _paymentMethodLabel(String? raw) {
+  final m = raw?.trim().toLowerCase() ?? '';
+  if (m.isEmpty) return null;
+  return switch (m) {
+    'cash' => AppStrings.Orders.payCash.tr,
+    'prepaid' => AppStrings.Orders.payPrepaid.tr,
+    'wallet' || 'havitpay' => AppStrings.Orders.payHavitWallet.tr,
+    'wallets' => AppStrings.Orders.payMobileWallet.tr,
+    'card' => AppStrings.Orders.payCard.tr,
+    _ => raw!.trim(),
+  };
+}
+
+class _PaymentMethodRow extends StatelessWidget {
+  const _PaymentMethodRow({required this.method});
+
+  final String method;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSizes.spaceMd,
+        vertical: AppSizes.spaceSm,
+      ),
+      decoration: BoxDecoration(
+        color: AppColors.appColor.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(AppSizes.radiusMd),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.payments_outlined, size: 20, color: AppColors.appColor),
+          const SizedBox(width: AppSizes.spaceSm),
+          Expanded(
+            child: CustomText(
+              AppStrings.Orders.detailPaymentMethod.tr,
+              style: t.bodyMedium,
+            ),
+          ),
+          CustomText(
+            method,
+            style: t.bodyMedium?.copyWith(fontWeight: FontWeight.w800),
+          ),
+        ],
+      ),
     );
   }
 }

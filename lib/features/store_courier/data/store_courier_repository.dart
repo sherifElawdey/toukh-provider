@@ -7,27 +7,41 @@ enum CourierPaymentMethod {
   cash('cash'),
 
   /// Already paid to the store: the courier collects nothing.
-  prepaid('prepaid');
+  prepaid('prepaid'),
+
+  /// The courier pays the store the order price at pickup, then collects it
+  /// from the recipient. The order is then theirs: they hand it over with no
+  /// code and no distance check.
+  courierPaid('courier_paid');
 
   const CourierPaymentMethod(this.wire);
   final String wire;
 }
 
-/// A delivery address picked on the map, plus the store's notes for it.
+/// A delivery address picked on the map, or typed by the store and placed
+/// with one of the geocoding results, plus the store's notes for it.
 class CourierDestination {
   const CourierDestination({
     required this.lat,
     required this.lng,
     required this.formattedAddress,
     this.details = '',
+    this.typedAddress,
   });
 
   final double lat;
   final double lng;
+
+  /// Google's address for the pin (map pick or chosen search result).
   final String formattedAddress;
 
   /// Building, floor, landmark… typed by the store.
   final String details;
+
+  /// The address as the store typed it; kept on the order as written.
+  final String? typedAddress;
+
+  bool get isTyped => typedAddress?.trim().isNotEmpty ?? false;
 
   CourierDestination copyWith({String? formattedAddress, String? details}) {
     return CourierDestination(
@@ -35,6 +49,7 @@ class CourierDestination {
       lng: lng,
       formattedAddress: formattedAddress ?? this.formattedAddress,
       details: details ?? this.details,
+      typedAddress: typedAddress,
     );
   }
 
@@ -43,7 +58,21 @@ class CourierDestination {
     'lng': lng,
     'formattedAddress': formattedAddress,
     if (details.trim().isNotEmpty) 'details': details.trim(),
+    if (isTyped) 'typedAddress': typedAddress!.trim(),
   };
+}
+
+/// One Geocoding API match for a typed address.
+class GeocodedPlace {
+  const GeocodedPlace({
+    required this.lat,
+    required this.lng,
+    required this.label,
+  });
+
+  final double lat;
+  final double lng;
+  final String label;
 }
 
 class CourierQuote {
@@ -61,6 +90,37 @@ class StoreCourierRepository {
   StoreCourierRepository(this._functions);
 
   final FirebaseFunctions _functions;
+
+  /// Candidate locations for an address typed by the store (Google
+  /// Geocoding API, Arabic, biased near [nearLat]/[nearLng]).
+  Future<List<GeocodedPlace>> geocode(
+    String address, {
+    double? nearLat,
+    double? nearLng,
+  }) async {
+    final res = await _functions
+        .httpsCallable('geocodeAddress')
+        .call<Map<String, dynamic>>({
+          'address': address.trim(),
+          if (nearLat != null && nearLng != null) ...{
+            'lat': nearLat,
+            'lng': nearLng,
+          },
+        });
+    final raw = res.data['results'];
+    final out = <GeocodedPlace>[];
+    if (raw is List) {
+      for (final item in raw) {
+        if (item is! Map) continue;
+        final lat = (item['lat'] as num?)?.toDouble();
+        final lng = (item['lng'] as num?)?.toDouble();
+        final label = '${item['label'] ?? ''}'.trim();
+        if (lat == null || lng == null || label.isEmpty) continue;
+        out.add(GeocodedPlace(lat: lat, lng: lng, label: label));
+      }
+    }
+    return out;
+  }
 
   /// Havit's fee from the store to [destination]; the store pays it in cash.
   Future<CourierQuote> quote({

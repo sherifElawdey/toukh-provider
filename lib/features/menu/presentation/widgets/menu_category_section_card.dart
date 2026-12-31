@@ -15,6 +15,7 @@ class MenuCategorySectionCard extends StatelessWidget {
     this.onBulkAdd,
     required this.onEditItem,
     required this.onDeleteItem,
+    this.onUpdateItem,
     required this.onArrangeItems,
     required this.onRenameCategory,
     required this.onDeleteCategory,
@@ -29,6 +30,9 @@ class MenuCategorySectionCard extends StatelessWidget {
   final VoidCallback? onBulkAdd;
   final void Function(MenuItemEntity) onEditItem;
   final void Function(MenuItemEntity) onDeleteItem;
+
+  /// Saves an item changed from its row (deal quick actions).
+  final void Function(MenuItemEntity)? onUpdateItem;
   final VoidCallback onArrangeItems;
   final VoidCallback onRenameCategory;
   final VoidCallback onDeleteCategory;
@@ -145,6 +149,7 @@ class MenuCategorySectionCard extends StatelessWidget {
                   showDivider: i < items.length - 1,
                   onTap: () => onEditItem(items[i]),
                   onDelete: () => onDeleteItem(items[i]),
+                  onDealChanged: onUpdateItem,
                 ),
             ],
           ],

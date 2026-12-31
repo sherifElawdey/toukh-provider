@@ -755,6 +755,23 @@ class AuthCubit extends Cubit<AuthState> {
     emit(Authenticated(user: current.user, profile: updated));
   }
 
+  /// Closes the store during its working hours, or reopens it. The profile
+  /// watch delivers the new state.
+  Future<void> setEmergencyClosed({
+    required bool closed,
+    DateTime? until,
+  }) async {
+    final current = state;
+    if (current is! Authenticated) {
+      throw StateError('Not signed in.');
+    }
+    await _profileRepository.setEmergencyClosed(
+      current.user.uid,
+      closed: closed,
+      until: until,
+    );
+  }
+
   /// Updates restaurant cuisine tags from the Menu tab editor.
   Future<void> updateCuisineTags(List<String> tags) async {
     final current = state;

@@ -184,6 +184,16 @@ class ProviderHomeServiceRequestsCubit
       );
       ProviderOrderAlertController.instance.show(notification);
     }
+    // Answered or cancelled meanwhile, maybe on another device.
+    final waiting = {
+      for (final request in requests)
+        if (request.isIncoming) request.id,
+    };
+    for (final id in _alertedIncomingRequestIds) {
+      if (!waiting.contains(id)) {
+        ProviderOrderAlertController.instance.dismissFor(id);
+      }
+    }
   }
 
   Map<String, dynamic> _requestToNotificationMap(

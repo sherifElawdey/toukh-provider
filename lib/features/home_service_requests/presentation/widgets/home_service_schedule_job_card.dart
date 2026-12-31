@@ -153,6 +153,13 @@ class HomeServiceScheduleJobCard extends StatelessWidget {
                   ],
                 ),
               ],
+              if (request.addressVillage != null) ...[
+                const SizedBox(height: 6),
+                ToukhVillageBadge(
+                  village: request.addressVillage,
+                  compact: true,
+                ),
+              ],
               if (price != null && price > 0) ...[
                 const SizedBox(height: 10),
                 CustomText(

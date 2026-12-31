@@ -202,6 +202,10 @@ class _BulkAddItemsSheetState extends State<BulkAddItemsSheet> {
             offerType: item.offer,
             discountPercent: discountPercent,
             offerPriceEgp: offerPriceEgp,
+            // A discount here makes the item an offer from now, with no end.
+            deal: item.offer == MenuItemOfferType.none
+                ? MenuItemDeal.none
+                : MenuItemDeal(isDeal: true, startsAt: DateTime.now()),
           ),
           newImageFile: item.image,
         ),

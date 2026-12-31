@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:toukh_provider/core/notifications/provider_order_alert_controller.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:get/get.dart';
 import 'package:go_router/go_router.dart';
@@ -60,6 +61,8 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   @override
   void initState() {
     super.initState();
+    // The new-order alert is answered once the partner opens the order.
+    ProviderOrderAlertController.instance.dismissFor(widget.orderId);
     WidgetsBinding.instance.addPostFrameCallback((_) => _tryFetchFallback());
   }
 

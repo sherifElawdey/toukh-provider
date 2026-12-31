@@ -40,6 +40,8 @@ Future<void> main() async {
     rethrow;
   }
 
+  await ToukhEmulator.connectIfEnabled();
+
   if (!kIsWeb) {
     FirebaseMessaging.onBackgroundMessage(providerBackgroundMessageHandler);
   }
@@ -52,6 +54,7 @@ Future<void> main() async {
     rethrow;
   }
   configureFeedback();
+  configureSupportChat();
 
   final settingsCubit = getIt<SettingsCubit>();
   await settingsCubit.hydrate();

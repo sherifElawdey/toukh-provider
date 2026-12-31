@@ -69,6 +69,7 @@ class _PackagedItemSheetState extends State<_PackagedItemSheet> {
   late final TextEditingController _maxQty;
   late final TextEditingController _terms;
   late bool _available;
+  late final MenuItemDealController _deal;
   late String _section;
   String? _error;
 
@@ -79,6 +80,12 @@ class _PackagedItemSheetState extends State<_PackagedItemSheet> {
     super.initState();
     final e = widget.existing;
     _available = e?.isAvailable ?? true;
+    _deal = MenuItemDealController(
+      deal: e?.deal ?? MenuItemDeal.none,
+      offerType: e?.offerType ?? MenuItemOfferType.none,
+      discountPercent: e?.discountPercent,
+      offerPriceEgp: e?.offerPriceEgp,
+    );
     _section = e?.category ?? widget.product.sectionLabel(_lang);
     _maxQty = TextEditingController(text: e?.maxOrderQty == null ? '' : '${e!.maxOrderQty}');
     _terms = TextEditingController(text: e?.salesTerms ?? '');
@@ -96,6 +103,7 @@ class _PackagedItemSheetState extends State<_PackagedItemSheet> {
     }
     _maxQty.dispose();
     _terms.dispose();
+    _deal.dispose();
     super.dispose();
   }
 
@@ -140,6 +148,20 @@ class _PackagedItemSheetState extends State<_PackagedItemSheet> {
     final p = widget.product;
     final e = widget.existing;
     final terms = _terms.text.trim();
+    final dealResult = _deal.collect(
+      lowestListPrice: sizes.map((s) => s.priceEgp).reduce(
+        (a, b) => a < b ? a : b,
+      ),
+    );
+    if (dealResult.error != null) {
+      AppSnack.show(
+        context,
+        message: dealResult.error!.tr,
+        state: AppSnackState.warning,
+      );
+      return;
+    }
+    final deal = dealResult.value!;
     Navigator.pop(
       context,
       CatalogItemSaved(
@@ -153,9 +175,10 @@ class _PackagedItemSheetState extends State<_PackagedItemSheet> {
           category: _section,
           sizes: sizes,
           isAvailable: _available,
-          offerType: e?.offerType ?? MenuItemOfferType.none,
-          discountPercent: e?.discountPercent,
-          offerPriceEgp: e?.offerPriceEgp,
+          offerType: deal.offerType,
+          discountPercent: deal.discountPercent,
+          offerPriceEgp: deal.offerPriceEgp,
+          deal: deal.deal,
           catalogProductId: p.id,
           catalog: p.catalogKind,
           maxOrderQty: maxQty,
@@ -341,6 +364,9 @@ class _PackagedItemSheetState extends State<_PackagedItemSheet> {
               onChanged: (v) => setState(() => _available = v),
             ),
             const SizedBox(height: AppSizes.spaceLg),
+            const SizedBox(height: AppSizes.spaceSm),
+            MenuItemDealEditor(controller: _deal),
+            const SizedBox(height: AppSizes.spaceMd),
             AppFilledButton(
               text: widget.existing == null ? AppStrings.Catalog.addToMenu : AppStrings.Catalog.saveChanges,
               onTap: _save,

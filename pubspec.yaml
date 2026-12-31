@@ -4,7 +4,7 @@ name: toukh_provider
 
 publish_to: 'none'
 
-version: 1.0.43+43
+version: 1.0.46+46
 
 environment:
   sdk: ^3.11.4
@@ -80,6 +80,10 @@ flutter_launcher_icons:
     theme_color: "#0284c7"
 
 flutter:
+  config:
+    # Firebase's Swift packages fail when the project path has a space
+    # ("toukh apps"), so iOS builds use CocoaPods.
+    enable-swift-package-manager: false
   uses-material-design: true
 
   assets:

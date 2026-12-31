@@ -189,6 +189,24 @@ class SettingsScreen extends StatelessWidget {
                   onTap: () => context.push(AppRoutes.reviews),
                 ),
                 SettingsTile(
+                  icon: PhosphorIconsRegular.headset,
+                  titleKey: ToukhSupportChatStrings.technicalSupport,
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const ToukhSupportUnreadBadge(),
+                      const SizedBox(width: 6),
+                      Icon(
+                        ToukhIcons.chevronRight,
+                        color: Theme.of(
+                          context,
+                        ).colorScheme.onSurface.withValues(alpha: 0.45),
+                      ),
+                    ],
+                  ),
+                  onTap: () => context.push(AppRoutes.supportChat),
+                ),
+                SettingsTile(
                   icon: PhosphorIconsRegular.chatCircleText,
                   titleKey: ToukhFeedbackStrings.title,
                   trailing: Icon(
@@ -223,6 +241,18 @@ class SettingsScreen extends StatelessWidget {
                       ).colorScheme.onSurface.withValues(alpha: 0.45),
                     ),
                     onTap: () => context.push(AppRoutes.settingsGallery),
+                  ),
+                if (auth is Authenticated && auth.profile.isPharmacy)
+                  SettingsTile(
+                    icon: PhosphorIconsRegular.tag,
+                    titleKey: ToukhDealStrings.pharmacyOffersTitle,
+                    trailing: Icon(
+                      ToukhIcons.chevronRight,
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.onSurface.withValues(alpha: 0.45),
+                    ),
+                    onTap: () => context.push(AppRoutes.settingsPharmacyOffers),
                   ),
                 if (auth is Authenticated && auth.profile.isPharmacy)
                   SettingsTile(

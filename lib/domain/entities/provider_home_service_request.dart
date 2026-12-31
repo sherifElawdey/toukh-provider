@@ -18,6 +18,7 @@ class ProviderHomeServiceRequest extends Equatable {
     this.addressFormatted,
     this.addressLat,
     this.addressLng,
+    this.addressVillage,
     this.startAddressTitle,
     this.startAddressFormatted,
     this.startLat,
@@ -60,6 +61,9 @@ class ProviderHomeServiceRequest extends Equatable {
   final String? addressFormatted;
   final double? addressLat;
   final double? addressLng;
+
+  /// Village (القرية) of the customer's address, shown as a badge.
+  final String? addressVillage;
   final String? startAddressTitle;
   final String? startAddressFormatted;
   final double? startLat;
@@ -158,6 +162,7 @@ class ProviderHomeServiceRequest extends Equatable {
     addressFormatted,
     addressLat,
     addressLng,
+    addressVillage,
     startAddressTitle,
     startAddressFormatted,
     startLat,

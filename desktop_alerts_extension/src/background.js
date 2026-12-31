@@ -39,7 +39,9 @@ const HEARTBEAT_MIN = 360;
 const POLL_MIN = 0.5; // Chrome's minimum alarm period
 const NEW_ORDER_TYPES = new Set(['order_placed']);
 /** Other store pushes that deserve one sound (no repeat). */
-const ATTENTION_TYPES = new Set(['home_service_request_placed', 'store_assigned', 'admin_urgent_alert']);
+const ATTENTION_TYPES = new Set([
+  'home_service_request_placed', 'store_assigned', 'admin_urgent_alert', 'shop_request_new',
+]);
 
 // ---- small utilities --------------------------------------------------------
 
